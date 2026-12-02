@@ -34,3 +34,7 @@
 - [x] Employer inquiry form sends partner details to Liv
 - [x] Interactive employer portal prototype at /partners/employers/portal
 - [x] Give back tracker in the employer portal
+
+- [x] Restore the older live toaster homepage and verify mobile and desktop.
+- [x] Audit AI model status and request approval for any replacement.
+- [ ] Replace the retired gift generator model only after the user approves the model update.

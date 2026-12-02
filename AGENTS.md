@@ -18,3 +18,5 @@
 
 - Shopify Storefront checkout lives in `src/lib/shopify.ts`; sample gifts map to Shopify variants there, and guests buy one gift at a time via cartCreate so checkout stays on Shopify, not Good Chapter.
 - The `/start` flow collects only structured choices (no honoree identity or free text) and issues private person and guest links instead of storing emails, to honor the privacy rules while reusing the existing chapter tables.
+
+- Keep the restored homepage display treatment local to its route so matching the published design does not change typography on other pages.
