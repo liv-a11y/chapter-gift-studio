@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { catalogPromptText } from "./catalog";
-import { createLovableAiGatewayRunIdFetch } from "./lovable-ai-run-id.server";
 
 const inputSchema = z.object({
   chapter: z.enum(["first-home", "fresh-start", "new-place", "career-change", "recovery", "off-script"]),
@@ -38,17 +37,6 @@ const focusLabels = {
 export const recommendGifts = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => inputSchema.parse(d))
   .handler(async ({ data }): Promise<RecommendResult> => {
-    const apiKey = process.env["LOVABLE_API_KEY"];
-    if (!apiKey) return { ideas: [], error: "AI is not configured yet." };
-    const { createAnthropic } = await import("@ai-sdk/anthropic");
-    const { streamText } = await import("ai");
-    const runIdFetch = createLovableAiGatewayRunIdFetch();
-    const provider = createAnthropic({
-      baseURL: "https://ai.gateway.lovable.dev/v1",
-      apiKey,
-      headers: { "Lovable-API-Key": apiKey, "X-Lovable-AIG-SDK": "vercel-ai-sdk" },
-      fetch: runIdFetch.fetch,
-    });
     const prompt = `You are Good Chapter, an anti-registry for life chapters weddings never covered. A friend is starting a private chapter.
  Life chapter: ${chapterLabels[data.chapter]}
  What would help: ${focusLabels[data.focus]}
@@ -60,12 +48,8 @@ ${catalogPromptText()}
  Recommend exactly 8 gifts, two per tier, using these band labels: "$25 to 50", "$60 to 120", "$120 to 250", "$250 to 500". Use the exact brand, item name, and price from the catalog. Products always stay tasteful. Any tone or chaos lives only in the reason. Each reason is one line, under 110 characters, and suited to the chosen chapter and focus. Never invent personal details. No cash, gift cards, or donations.
 Return ONLY JSON: {"ideas":[{"name":"","brand":"","band":"","price":"$xx","reason":""}]}`;
     try {
-      const result = streamText({
-        model: provider("anthropic/claude-haiku-4-5"),
-        prompt,
-        maxRetries: 0,
-      });
-      const text = await result.text;
+      const { generateGiftText } = await import("./gift-generation.server");
+      const text = await generateGiftText(prompt);
       const match = text.match(/\{[\s\S]*\}/);
       const parsed = match ? (JSON.parse(match[0]) as { ideas?: Recommendation[] }) : {};
       const ideas = (parsed.ideas ?? [])
@@ -75,9 +59,10 @@ Return ONLY JSON: {"ideas":[{"name":"","brand":"","band":"","price":"$xx","reaso
       if (!ideas.length) return { ideas: [], error: "No ideas came back. Try adding a detail or two." };
       return { ideas };
     } catch (err) {
-      const status = (err as { statusCode?: number })?.statusCode;
+      const status = (err as { httpStatus?: number; statusCode?: number })?.httpStatus ?? (err as { statusCode?: number })?.statusCode;
       console.error("recommendGifts failed", err);
       const safeMessage = err instanceof Error && err.message ? err.message : "Couldn’t reach the idea generator. Try again.";
+      if (err instanceof Error && err.name === "ConfigurationError") return { ideas: [], error: "AI is not configured yet." };
       if (status === 429) return { ideas: [], error: "Lots of people are asking at once. Try again in a minute." };
       if (status === 402 || status === 403) return { ideas: [], error: safeMessage };
       if (status && status >= 400 && status < 500) return { ideas: [], error: safeMessage };

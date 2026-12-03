@@ -37,4 +37,4 @@
 
 - [x] Restore the older live toaster homepage and verify mobile and desktop.
 - [x] Audit AI model status and request approval for any replacement.
-- [ ] Replace the retired gift generator model only after the user approves the model update.
+- [x] Update both gift generators to the approved supported Claude Haiku 5.5 and verify their results without publishing.

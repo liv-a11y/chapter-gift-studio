@@ -2,7 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { sampleProducts } from "./sample-products";
 import { CHAPTER_TYPES, CLUES, PATHS } from "./start-chapter";
-import { createLovableAiGatewayRunIdFetch } from "./lovable-ai-run-id.server";
 
 const paths = PATHS.map((p) => p.id) as [string, ...string[]];
 const answers = z.object({
@@ -23,20 +22,14 @@ export const suggestShelf = createServerFn({ method: "POST" })
   .validator((d: unknown) => answers.parse(d))
   .handler(async ({ data }): Promise<{ items: ShelfItem[]; error?: string }> => {
     const items = base();
-    const apiKey = process.env["LOVABLE_API_KEY"];
-    if (!apiKey) return { items, error: "Showing the standing reasons for now." };
-    const { createAnthropic } = await import("@ai-sdk/anthropic");
-    const { streamText } = await import("ai");
-    const run = createLovableAiGatewayRunIdFetch();
-    const provider = createAnthropic({ baseURL: "https://ai.gateway.lovable.dev/v1", apiKey, headers: { "Lovable-API-Key": apiKey, "X-Lovable-AIG-SDK": "vercel-ai-sdk" }, fetch: run.fetch });
     const prompt = `You write one-line gift reasons for Good Chapter, a private gift list for chapters nobody throws a party for.
 Chapter: ${data.chapterType}. Evenings: ${data.evenings}. Uses until it breaks: ${data.keeps}. Taste: ${data.taste}. Tone: ${data.tone}.
 Objects (id: name, price): ${items.map((i) => `${i.id}: ${i.name}, $${i.price}`).join("; ")}.
 Order all eight ids from best fit to least, and write one reason per object, at most 14 words, a plain sentence ending in a period, warm and specific to the answers. Never invent names, places, or health details. Never use dashes. Never mention AI.
 Return ONLY JSON: {"items":[{"id":"","why":""}]}`;
     try {
-      const result = streamText({ model: provider("anthropic/claude-haiku-4-5"), prompt, maxRetries: 0 });
-      const text = await result.text;
+      const { generateGiftText } = await import("./gift-generation.server");
+      const text = await generateGiftText(prompt);
       const m = text.match(/\{[\s\S]*\}/);
       const parsed = (m ? JSON.parse(m[0]) : {}) as { items?: { id: string; why: string }[] };
       const out: ShelfItem[] = [];
@@ -48,7 +41,7 @@ Return ONLY JSON: {"items":[{"id":"","why":""}]}`;
       return { items: out };
     } catch (err) {
       console.error("suggestShelf failed", err);
-      const status = (err as { statusCode?: number })?.statusCode;
+      const status = (err as { httpStatus?: number; statusCode?: number })?.httpStatus ?? (err as { statusCode?: number })?.statusCode;
       return { items, error: status === 429 ? "Busy right now. Showing the standing reasons." : "Showing the standing reasons for now." };
     }
   });
